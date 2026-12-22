@@ -1,27 +1,59 @@
 {
-  "name": "twiggy",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.5.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.3",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
-  },
-  "packageManager": "pnpm@10.33.0"
+    "name": "twiggy",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "eval": "tsx --env-file-if-exists=.env.local evals/run.ts",
+        "eval:rules": "cross-env GENIE_NLU=rules tsx evals/run.ts",
+        "eval:traps": "tsx evals/mcp-traps.ts",
+        "guard:scan": "tsx --env-file-if-exists=.env.local scripts/guard-scan.ts",
+        "eval:phrasings": "tsx --env-file-if-exists=.env.local evals/phrasings.ts",
+        "eval:phrasings:rules": "cross-env GENIE_NLU=rules tsx evals/phrasings.ts"
+    },
+    "dependencies": {
+        "@ai-sdk/google": "^4.0.147",
+        "@ai-sdk/groq": "^4.0.100",
+        "@ai-sdk/openai-compatible": "^3.0.110",
+        "@electric-sql/pglite": "^0.6.3",
+        "@modelcontextprotocol/client": "^2.6.0",
+        "@modelcontextprotocol/server": "^2.6.0",
+        "@neon/config": "^1.18.2",
+        "@neon/env": "^2.1.31",
+        "@react-three/drei": "^10.7.9",
+        "@react-three/fiber": "^9.8.2",
+        "ai": "^7.1.16",
+        "bcryptjs": "^3.0.3",
+        "clsx": "^2.1.1",
+        "jose": "^6.3.1",
+        "lucide-react": "^1.94.0",
+        "motion": "^15.0.3",
+        "next": "16.5.3",
+        "postgres": "^4.3.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "three": "^0.188.0",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@tailwindcss/turbopack": "4.3.3",
+        "@types/bcryptjs": "^3.0.0",
+        "@types/node": "^20",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
+        "@types/three": "^0.187.0",
+        "cross-env": "^10.1.0",
+        "eslint": "^10",
+        "eslint-config-next": "16.5.3",
+        "tailwindcss": "4.3.3",
+        "tsx": "^4.23.16",
+        "typescript": "^5",
+        "vitest": "^5.1.2"
+    },
+    "packageManager": "pnpm@10.33.0"
 }

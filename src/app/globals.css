@@ -1,26 +1,177 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  Twiggy palette — inspired by Indian block-print textiles, temple brass and the marigold toran:
+  haldi cream paper, kumkum maroon, marigold gold, mor-pankh (peacock) teal, neel indigo.
+  The page was designed around light-on-dark utility classes, so --color-white is remapped to the ink colour
+  and --color-black to paper: `text-white/60` therefore means "ink at 60%" everywhere.
+*/
+@theme {
+  --color-white: #3a1a12;
+  --color-black: #fff6e2;
+
+  --color-orange-50: #7c2d12;
+  --color-orange-100: #7c2d12;
+  --color-orange-200: #8a3410;
+  --color-orange-300: #a3400f;
+  --color-orange-400: #c2410c;
+  --color-orange-500: #b8421d;
+  --color-emerald-100: #14532d;
+  --color-emerald-200: #166534;
+  --color-emerald-300: #15803d;
+  --color-emerald-400: #15803d;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-rose-500: #9f1239;
+  --color-red-200: #991b1b;
+  --color-red-500: #b91c1c;
+  --color-sky-300: #0e7490;
+  --color-sky-400: #0e7490;
+  --color-sky-500: #0f766e;
+  --color-violet-300: #4c3ab5;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-paper: #fbf1dc;
+  --color-kumkum: #8a1c2b;
+  --color-marigold: #e8a317;
+  --color-mor: #0f766e;
+  --color-neel: #2b2a6b;
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-deva: var(--font-tiro), serif;
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  --paper: #fbf1dc;
+  --ink: #3a1a12;
+  --kumkum: #8a1c2b;
+  --marigold: #e8a317;
+  --mor: #0f766e;
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-fraunces), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: rgba(232, 163, 23, 0.4);
+}
+
+/* Jaali lattice + mandala over warm paper */
+.aurora {
+  background-color: var(--paper);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%238a1c2b' stroke-opacity='.08' stroke-width='1'%3E%3Ccircle cx='40' cy='40' r='18'/%3E%3Ccircle cx='40' cy='40' r='8'/%3E%3Cpath d='M40 0V22M40 58V80M0 40H22M58 40H80'/%3E%3Cpath d='M0 0Q20 20 0 40M80 0Q60 20 80 40M0 40Q20 60 0 80M80 40Q60 60 80 80'/%3E%3C/g%3E%3Ccircle cx='40' cy='40' r='2' fill='%23e8a317' fill-opacity='.35'/%3E%3C/svg%3E"),
+    radial-gradient(60% 45% at 10% 0%, rgba(232, 163, 23, 0.28), transparent 65%),
+    radial-gradient(50% 40% at 95% 10%, rgba(138, 28, 43, 0.14), transparent 65%),
+    radial-gradient(60% 50% at 50% 110%, rgba(15, 118, 110, 0.12), transparent 65%);
+}
+
+/* Block-print card: paper, maroon hairline, stitched gold inner border */
+.glass {
+  position: relative;
+  background: linear-gradient(160deg, rgba(255, 252, 244, 0.96), rgba(251, 241, 220, 0.9));
+  border: 1.5px solid rgba(138, 28, 43, 0.22);
+  outline: 1px dashed rgba(232, 163, 23, 0.55);
+  outline-offset: -7px;
+  box-shadow: 0 14px 34px -14px rgba(122, 31, 43, 0.35), 0 2px 0 rgba(232, 163, 23, 0.25);
+}
+
+.glow-text {
+  background: linear-gradient(95deg, #8a1c2b 10%, #c2410c 55%, #d98a0b 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #a3283a, #6e1423);
+  color: #fff4d6;
+  box-shadow: 0 8px 22px rgba(110, 20, 35, 0.35), inset 0 0 0 1px rgba(232, 163, 23, 0.7);
+  transition: filter 0.2s, transform 0.2s;
+}
+.btn-primary,
+.btn-primary * {
+  color: #fff4d6 !important;
+}
+.btn-primary:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+/* Marigold toran strip, used under the header */
+.toran {
+  height: 12px;
+  background-color: #8a1c2b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12' viewBox='0 0 40 12'%3E%3Cpath d='M20 1L27 6L20 11L13 6Z' fill='%23e8a317'/%3E%3Ccircle cx='20' cy='6' r='1.6' fill='%238a1c2b'/%3E%3Ccircle cx='4' cy='6' r='1.5' fill='%230f766e'/%3E%3Ccircle cx='36' cy='6' r='1.5' fill='%230f766e'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  border-bottom: 2px solid #e8a317;
+}
+
+/* Paisley-ish divider */
+.divider-motif {
+  height: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14' viewBox='0 0 56 14'%3E%3Cpath d='M28 2C22 2 20 8 25 11C30 14 36 9 33 5C31 3 29 4 29 6' fill='none' stroke='%238a1c2b' stroke-width='1.3'/%3E%3Ccircle cx='8' cy='7' r='2' fill='%23e8a317'/%3E%3Ccircle cx='48' cy='7' r='2' fill='%23e8a317'/%3E%3Cpath d='M12 7H20M36 7H44' stroke='%230f766e' stroke-width='1.3'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: center;
+  opacity: 0.85;
+}
+
+.font-deva {
+  font-family: var(--font-tiro), serif;
+}
+.font-display {
+  font-family: var(--font-fraunces), Georgia, serif;
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 6px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgba(138, 28, 43, 0.3);
+  border-radius: 999px;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.8; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.pulse-ring {
+  animation: pulse-ring 1.4s ease-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, rgba(138, 28, 43, 0.04), rgba(232, 163, 23, 0.22), rgba(138, 28, 43, 0.04));
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
