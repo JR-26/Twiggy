@@ -1,10 +1,12 @@
 /** Dish taxonomy derived from base names (dataset has 46 distinct base dishes). */
 const DESSERT = /gulab jamun|rasmalai|brownie|custard|chikki|kheer|kulfi|halwa/i;
+const STARTER = /chilli paneer|fish fry|veg manchurian/i;
+const SIDE = /\bjeera rice\b/i;
 const SNACK = /bhel|dabeli|pani puri|vada pav|sprouts chaat|pav bhaji|kathi roll|medu vada|chaat/i;
 const BREAKFAST = /idli|dosa|upma|paratha|poha|medu vada/i;
 const LIGHT = /idli|khichdi|sprouts|quinoa|salad|grilled chicken bowl|lemon rice|jeera rice|custard|upma|masala dosa|medu vada/i;
 
-export type Category = 'dessert' | 'snack' | 'breakfast' | 'main';
+export type Category = 'dessert' | 'starter' | 'side' | 'snack' | 'breakfast' | 'main';
 
 export function baseName(name: string) {
   return name.replace(/\s*\((regular|large|special|combo|half|full)\)\s*$/i, '').trim();
@@ -13,6 +15,8 @@ export function baseName(name: string) {
 export function categorize(name: string): Category {
   const b = baseName(name);
   if (DESSERT.test(b)) return 'dessert';
+  if (STARTER.test(b)) return 'starter';
+  if (SIDE.test(b)) return 'side';
   if (BREAKFAST.test(b)) return 'breakfast';
   if (SNACK.test(b)) return 'snack';
   return 'main';

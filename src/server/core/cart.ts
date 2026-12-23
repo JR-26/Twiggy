@@ -149,5 +149,5 @@ export async function validateCartForCheckout(q: Queryable, userId: string) {
   const cat = await getCatalog(q);
   const r = cat.restaurants.get(view.restaurant.restaurant_id)!;
   for (const i of view.items) assertOrderable(cat.dishes.get(i.dish_id)!, r, profile, view.session_allergens);
-  return { profile, view, restaurant: r, reconfirm: spendChecks(view.total, profile.default_budget) };
+  return { profile, view, restaurant: r, reconfirm: spendChecks(view.total) };
 }

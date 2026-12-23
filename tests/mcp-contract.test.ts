@@ -141,6 +141,16 @@ describe('confirmation flow', () => {
     expect(second.ok).toBe(true);
   });
 
+  it('treats the profile budget as a warning, not a hard order limit', async () => {
+    const { s } = await session({ diet: 'nonveg', city: 'Bengaluru', budget: 300 });
+    await s.call('add_to_cart', { dish_id: 'D0001' }); // ₹343, above the saved budget
+    const p = await s.call<{ confirmation_id: string; requires_reconfirmation: boolean; budget_warning?: string }>('preview_order');
+    expect(p.ok && p.data.requires_reconfirmation).toBe(false);
+    expect(p.ok && p.data.budget_warning).toMatch(/above your usual budget.*heads-up/i);
+    const placed = await s.call('place_order', { confirmation_id: p.ok ? p.data.confirmation_id : '' });
+    expect(placed.ok).toBe(true);
+  });
+
   it('a stated budget (max_total) is a hard limit', async () => {
     const { s } = await session({ diet: 'nonveg', city: 'Bengaluru', budget: 5000 });
     await s.call('add_to_cart', { dish_id: 'D0001' });

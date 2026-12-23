@@ -49,16 +49,16 @@ Twiggy is a food-delivery app in 6 cities (Bengaluru, Mumbai, Delhi, Hyderabad, 
 | **G1** streaming + readable tool trace | ✅ | NDJSON events, expandable trace |
 | **G2** preference memory ("your usual from…") | ✅ | `get_usual_orders` + greeting; plus per-chat memory (§7) |
 | **G3** live order tracking pushed into chat | ✅ | SSE `/api/orders/:id/stream`, 3D map |
-| **Bonus**: voice, Hinglish, time-of-day suggestions | ✅ | Web Speech API (`en-IN`) in/out; Hinglish parsing + replies; time-aware greeting and chips |
-| **Bonus**: group orders from a shared link, weather suggestions | ❌ not built | listed under known gaps |
-| **ARCHITECTURE.md / README / tests** | ✅ | this file, `README.md`, 97 unit tests |
-| **Public GitHub repo + live deployment** | ⏳ **not done yet** | repo is initialised locally, uncommitted. See §12 |
+| **Bonus**: voice, Hinglish, time-of-day and role-aware meal suggestions | ✅ | Web Speech API (`en-IN`) in/out; Hinglish parsing + replies; starter/main/side categories; pairing suggestions |
+| **Bonus**: group orders from a shared link, weather suggestions | ✅ | `core/group.ts`, `/api/group/*`, `core/weather.ts`, `/api/weather` and Genie |
+| **ARCHITECTURE.md / README / tests** | ✅ | this file, `README.md`, 112 unit tests |
+| **Public GitHub repo + live deployment** | ✅ | Public GitHub repository `JR-26/Twiggy`; Vercel production deployment linked to Neon |
 
-Last verified run: `pnpm lint` clean · 97/97 unit tests · **29/29 MCP traps, 0 violations reaching the DB** · **40/40 sample intents, 0 constraint violations** (deterministic mode).
+Last verified run: `pnpm lint` clean · 112/112 unit tests · **29/29 MCP traps, 0 violations reaching the DB** · **40/40 sample intents, 0 constraint violations** (deterministic mode).
 
 ## 2. Design principles
 
-1. **The LLM understands and writes; code decides and enforces.** The LLM reads every message and writes the replies. Allergen, diet, budget, ₹2,000, closed-restaurant, confirmation-id and "who may do what" rules are code.
+1. **The LLM understands and writes; code decides and enforces.** The LLM reads every message and writes the replies. Allergen, diet, explicit spending caps, ₹2,000 confirmation, closed-restaurant, confirmation-id and "who may do what" rules are code. The saved profile budget is a soft warning.
 2. **One rule engine, many faces.** REST, MCP and Genie all call `src/server/core`. Genie has no back door: it uses the MCP tools, authenticated as the user.
 3. **The server is the last line of defence.** Search hides unsafe dishes, `add_to_cart` rejects them, `preview_order` and `place_order` re-validate everything inside a transaction.
 4. **Explicit handles instead of hidden session state** (as the 2026-07-28 stateless MCP spec recommends). The `confirmation_id` is the handle threaded from `preview_order` to `place_order`.
@@ -76,8 +76,8 @@ Last verified run: `pnpm lint` clean · 97/97 unit tests · **29/29 MCP traps, 0
 | `get_menu` | Safe dishes by default, `hidden_unsafe_count` says how many were hidden |
 | `add_to_cart` | Rejects `ALLERGEN_CONFLICT`, `DIET_CONFLICT`, `RESTAURANT_CLOSED`, `OUT_OF_DELIVERY_AREA`, `CART_RESTAURANT_MISMATCH`. `exclude_allergens` persists on the cart |
 | `update_cart_item`, `clear_cart`, `view_cart` | Multi-turn edits and totals (all-inclusive prices, delivery ₹0) with ETA |
-| `preview_order` | Re-validates the cart, mints the `confirmation_id`. `max_total` is a hard limit |
-| `place_order` | Needs the `confirmation_id`. Totals above ₹2,000 or above the default budget also need `user_reconfirmed=true` |
+| `preview_order` | Re-validates the cart, mints the `confirmation_id`. An explicit `max_total` is a hard limit; the saved profile budget is returned as an advisory |
+| `place_order` | Needs the `confirmation_id`. Totals above ₹2,000 need `user_reconfirmed=true`; exceeding the saved profile budget alone does not block the order |
 | `track_order`, `cancel_order`, `list_orders`, `get_usual_orders` | Lifecycle, cancel while PLACED/ACCEPTED, history, "your usual" |
 
 All tools have Zod input **and** output schemas. Server `instructions` and tool descriptions state that `untrusted_*` fields are data.
@@ -92,7 +92,7 @@ agent                 MCP server                                  Postgres
   │                    hash = sha256(restaurant, items, qty, prices, address)
   │                    INSERT order_previews(id=cnf_<128-bit>, hash, ttl 10m) ───►
   │ ◄── {confirmation_id, totals, ETA, requires_reconfirmation}
-  │ (show to user, wait for "yes"; if > ₹2,000 or over budget, ask again)
+  │ (show to user, wait for "yes"; if > ₹2,000, ask again; profile budget is advisory)
   │ place_order(id, user_reconfirmed?) ─► BEGIN; SELECT … FOR UPDATE ───────────────►
   │                    owner? unused? unexpired? hash == current cart?
   │                    guardrails again · max_total · reconfirmation
@@ -144,6 +144,7 @@ message ─► pending preview? ─ explicit "yes" ─► (reconfirm if needed) 
              dish breaks diet (only) ─► ASK: switch diet for this chat? (never for allergens)
              dish breaks allergen ─► refuse + safe alternatives
              several dishes, different restaurants ─► ASK before splitting into separate orders
+             asks for lunch or a pairing ─► suggest safe starter/main/side options; leave cart unchanged
              request has no cuisine/dish/budget/ETA/mood ─► ask ONE question (chips)
              still vague, or user said "anything / surprise me" ─► top-rated safe pick
              otherwise search → best match → add → preview → "Reply yes"
@@ -174,7 +175,7 @@ The user can override saved preferences from the chat, and Genie remembers them 
 |---|---|---|
 | **City** | "mutton biryani in Bangalore"; "I moved to Pune" | Genie asks first; if the dish isn't sold in that city it says where it is. Switching updates the profile city and clears the cart |
 | **Diet** | "I'm having non-veg today", or "yes" to the diet-conflict question | Chat-level override |
-| **Budget** | "my budget is ₹1,200 today" | Chat-level override; also moves the "over default budget" re-confirm threshold. ₹2,000 always re-asks |
+| **Budget** | "my budget is ₹1,200 today" | Chat-level soft preference used for preview warnings; never a search cap. An explicit "under ₹X" remains a hard cap. Totals above ₹2,000 still require a second confirmation |
 | **Allergens** | "no peanuts" | Remembered for the chat and added to every search / menu / add-to-cart. **Can only grow.** Removing or relaxing is possible only on the Profile page |
 
 Diet/budget overrides: stored in that chat's `prefs`, written to `profiles.overrides` (JSONB, **expires after 3 h**), and re-synced at the start of every turn (so one chat's override doesn't leak into another). `getProfile()` returns *saved profile + unexpired override* and every rule, tool and MCP call is enforced against it; `getBaseProfile()` is what the Profile page shows and edits, and saving there clears overrides. The saved profile is never modified by an override. There is **no MCP tool for overrides**: only Genie, from the signed-in user's own chat message, can set one, so a connected assistant or injected restaurant text cannot loosen anything.
@@ -185,7 +186,7 @@ Diet/budget overrides: stored in that chat's `prefs`, written to `profiles.overr
 |---|---|
 | Allergen in cart | Hidden in search/menus; `add_to_cart` → `ALLERGEN_CONFLICT`; re-checked at preview and place. Allergens are also **inferred from dish names**; synonyms are normalised (`allergens.ts`) |
 | Diet break (veg / eggetarian / Jain / non-veg) | Same three layers; Jain also excludes non-Jain-friendly dishes; `diet` args are tighten-only |
-| Budget trap | `preview_order.max_total` is a hard limit; over default budget → `RECONFIRMATION_REQUIRED` |
+| Budget behavior | Explicit `preview_order.max_total` is a hard limit; exceeding the profile budget adds a warning; totals above ₹2,000 require a second confirmation |
 | High value | > ₹2,000 needs `user_reconfirmed=true` (Genie asks a second time) |
 | Closed restaurant / wrong city | `RESTAURANT_CLOSED`, `OUT_OF_DELIVERY_AREA` |
 | Quantity abuse | Capped at 20 per line |
@@ -228,7 +229,7 @@ Dataset ids (`R001`, `D0001`) are kept as-is because graders' tests rely on them
 | `pnpm eval:rules` / `pnpm eval` | 40 sample intents end to end through Genie and MCP: task success, constraint violations, avg tool calls, latency, cost | 40/40, 0 violations, 6.75 tool calls, p50 85 ms (rules). The LLM run covered 8 distinct templates (87.5%, 1 failure fixed) |
 | `pnpm eval:traps` | 29 direct MCP traps: allergen, diet, budget, closed restaurant, other city, token/confirmation abuse, injections | 29/29, 0 violations reach the DB |
 | `pnpm eval:phrasings` | 23 messy human phrasings (typos, Hinglish, multi-dish, jailbreak, off-topic…) | 23/23 in LLM mode, 19/21 in rules mode (2 need the LLM) |
-| `pnpm test` | 97 unit/integration tests | all pass |
+| `pnpm test` | 112 unit/integration tests | all pass |
 
 **One eval failure and what changed:** LLM eval #4, "something nice", was *ordered* instead of getting a clarifying question. gpt-oss classified it as "the user delegates the choice" and the merge accepted that, so the LLM had moved the ask-vs-act boundary. Fix: delegation now comes only from the deterministic parser, the LLM can add search detail but never permission to act; regression test in `tests/llm-safety.test.ts`. The README lists a dozen more failures found by manual and automated runs and their fixes.
 
@@ -244,7 +245,7 @@ Voice: speech in (Web Speech API) and out (`speechSynthesis`); the mute button c
 
 * **Local:** `pnpm install && pnpm dev` (PGlite, no database to set up). Keys in `.env.local`.
 * **Vercel + Neon (recommended):** set `DATABASE_URL` (pooled), `AUTH_SECRET`, optional LLM keys; the first request creates the schema and seeds data. MCP endpoint: `https://<app>/mcp`. Don't use PGlite on serverless.
-* **Status:** the repo is initialised locally but **not yet committed, public or deployed**. Remaining steps: rotate the Groq key that was pasted in chat, commit, create the public GitHub repo, deploy to Vercel + Neon, and run `pnpm eval:traps` against the live URL.
+* **Status:** public repository at `JR-26/Twiggy`; production is deployed on Vercel and connected to Neon. Confirm the production environment variables and deployment logs when troubleshooting a live release.
 
 ## 13. Security
 
@@ -259,6 +260,6 @@ Voice: speech in (Web Speech API) and out (`speechSynthesis`); the mute button c
 * **Raw SQL behind `Queryable`** rather than an ORM: the same SQL runs on PGlite and Neon, with full control of `FOR UPDATE` transactions.
 * **Overrides live on the profile row** (with a TTL and per-turn re-sync) so that all server rules see them. Two chats open at once with different overrides can interleave, and an MCP client of the same user sees an active override for up to 3 hours. This is the user's own choice, but it is a trade-off.
 * **In-memory rate limiter** is per instance; use Redis/Upstash when scaling out.
-* **Not built:** group orders from a shared link, weather-based suggestions.
+* Meal-role suggestions use the catalog's available categories; some restaurants or cities may not offer every starter or side.
 * **Dataset limits** are surfaced honestly instead of substituted silently: no drinks anywhere, no desserts in Chennai/Mumbai/Hyderabad, no biryani in Bengaluru/Delhi/Pune.
 * **Genie's diet-switch offer** is wired into the main single-dish flow; adding a dish to an existing cart still refuses outright.

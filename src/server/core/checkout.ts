@@ -10,7 +10,6 @@ export const PREVIEW_TTL_SECONDS = Number(process.env.TWIGGY_PREVIEW_TTL_SECONDS
 
 const REASON_TEXT: Record<ReconfirmReason, (t: number, b: number) => string> = {
   HIGH_VALUE: (t) => `Total ₹${t} is above ₹${HIGH_VALUE_THRESHOLD}; the user must explicitly confirm again.`,
-  OVER_DEFAULT_BUDGET: (t, b) => `Total ₹${t} exceeds the user's default budget of ₹${b}; the user must explicitly confirm again.`,
 };
 
 function newConfirmationId() {
@@ -34,6 +33,9 @@ export async function previewOrder(db: Db, userId: string, input: { max_total?: 
       total: view.total,
       eta_minutes: view.eta_minutes,
       deliver_to: { address: profile.address_line, city: profile.city },
+      budget_warning: view.total > profile.default_budget
+        ? `Total ₹${view.total} is above your usual budget of ₹${profile.default_budget}; this is a heads-up, not a spending cap.`
+        : undefined,
     };
     await q.query(
       'INSERT INTO order_previews (id,user_id,cart_hash,snapshot,total,max_total,reconfirm_reasons,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -47,7 +49,7 @@ export async function previewOrder(db: Db, userId: string, input: { max_total?: 
       reconfirmation_reasons: reconfirm.map((r) => REASON_TEXT[r](view.total, profile.default_budget)),
       next_step: reconfirm.length
         ? 'Show this preview to the user. Because of the reasons above, ask them to confirm TWICE; then call place_order with confirmation_id and user_reconfirmed=true.'
-        : 'Show this preview to the user and wait for an explicit "yes" before calling place_order with this confirmation_id.',
+        : `Show this preview and wait for an explicit "yes" before calling place_order with this confirmation_id.${view.total > profile.default_budget ? ' The default-budget warning is advisory, not a hard limit.' : ''}`,
     };
   });
 }

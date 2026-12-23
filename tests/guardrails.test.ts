@@ -49,10 +49,10 @@ describe('allergen guardrails', () => {
 });
 
 describe('spend checks', () => {
-  it('asks again above ₹2,000 and above the default budget', () => {
-    expect(spendChecks(2500, 5000)).toEqual(['HIGH_VALUE']);
-    expect(spendChecks(600, 500)).toEqual(['OVER_DEFAULT_BUDGET']);
-    expect(spendChecks(2000, 3000)).toEqual([]);
+  it('requires a second confirmation only above ₹2,000', () => {
+    expect(spendChecks(2500)).toEqual(['HIGH_VALUE']);
+    expect(spendChecks(600)).toEqual([]);
+    expect(spendChecks(2000)).toEqual([]);
   });
 });
 

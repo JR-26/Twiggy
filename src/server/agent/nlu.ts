@@ -41,6 +41,8 @@ export interface Slots {
   /** The user explicitly handed the choice to Genie ("anything", "surprise me", "you choose"). */
   delegate?: boolean;
   query?: string;
+  /** A main dish the user wants accompaniment suggestions for; this is not an order request. */
+  pairing_for?: string;
   cuisine?: string;
   category?: Category;
   meal?: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'dessert';
@@ -87,7 +89,7 @@ const CUISINE_WORDS: [RegExp, string][] = [
 
 /** Vocabulary of dish words in the catalog, used to build search queries from free text. */
 export const FOOD_WORDS = new Set(
-  ('paratha bhel puri butter chicken chettinad kathi roll chilli paneer chocolate brownie chole bhature crab masala dabeli dal makhani egg biryani fried rice fish fry fruit custard grilled bowl gulab jamun hyderabadi idli sambar jeera kadai kung pao lemon dosa medu vada millet khichdi mutton pani pav bhaji peanut chikki prawn curry quinoa salad rasmalai rava upma rogan josh schezwan sprouts chaat thali noodles hakka manchurian veg tikka mysore aloo noodle rice curry biryani paneer chicken mutton fish prawn egg dal')
+  ('paratha bhel puri butter chicken butter chettinad kathi roll chilli paneer chocolate brownie chole bhature crab masala dabeli dal makhani egg biryani fried rice fish fry fruit custard grilled bowl gulab jamun hyderabadi idli sambar jeera kadai kung pao lemon dosa medu vada millet khichdi mutton pani pav bhaji peanut chikki prawn curry quinoa salad rasmalai rava upma rogan josh schezwan sprouts chaat thali noodles hakka manchurian veg tikka mysore aloo noodle rice curry biryani paneer chicken mutton fish prawn egg dal')
     .split(' '),
 );
 
@@ -208,10 +210,21 @@ export function parseMessage(raw: string): Slots {
 
   // Meal / category
   if (/\b(dessert|desserts|sweet|sweets|meetha|mithai)\b/.test(text)) { s.category = 'dessert'; s.meal = 'dessert'; }
+  else if (/\b(starter|starters|appetizer|appetisers?)\b/.test(text)) s.category = 'starter';
+  else if (/\b(side|side dish|accompaniment)\b/.test(text)) s.category = 'side';
   else if (/\b(breakfast|nashta)\b/.test(text)) s.meal = 'breakfast';
   else if (/\b(snack|snacks|evening snack)\b/.test(text)) { s.category = 'snack'; s.meal = 'snack'; }
   else if (/\blunch\b/.test(text)) s.meal = 'lunch';
   else if (/\b(dinner|supper)\b/.test(text)) s.meal = 'dinner';
+  if (/\b(breakfast|nashta)\b/.test(text)) s.meal = 'breakfast';
+  else if (/\blunch\b/.test(text)) s.meal = 'lunch';
+  else if (/\b(dinner|supper)\b/.test(text)) s.meal = 'dinner';
+
+  const pairing = /\b(?:what|which|suggest|recommend|can i|what can i)\b.{0,60}\b(?:along\s+with|with)\s+([^?!.,]+)/i.exec(raw);
+  if (pairing) {
+    const words = pairing[1].toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).map(singular).filter((w) => FOOD_WORDS.has(w));
+    if (words.length) s.pairing_for = [...new Set(words)].join(' ');
+  }
 
   for (const [re, c] of CUISINE_WORDS) if (re.test(text)) { s.cuisine = c; break; }
 

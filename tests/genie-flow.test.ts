@@ -91,6 +91,30 @@ describe('Genie: adding items, multiple restaurants, other cities (regression)',
   const cartRows = (userId: string) =>
     db.query<{ dish_id: string; qty: number; restaurant_id: string }>('SELECT c.dish_id, c.qty, d.restaurant_id FROM cart_items c JOIN dishes d ON d.id=c.dish_id WHERE c.user_id=$1 ORDER BY c.dish_id', [userId]);
 
+  it('suggests a paneer-butter accompaniment by role without changing the cart', async () => {
+    const c = await chat({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 300 });
+    const r = await c.say('what will i eat along with paneer butter?');
+    expect(r.text).toMatch(/Paneer Butter Masala.*main course/i);
+    expect(r.text).toMatch(/Side:/);
+    expect(r.text).toMatch(/Starter:/);
+    expect(r.text).toMatch(/budget is a guide, not a cap/i);
+    expect(r.text).toMatch(/nothing has been added to your cart/i);
+    expect(await c.cartItems()).toBe(0);
+    expect(await c.orders()).toBe(0);
+  });
+
+  it('suggests lunch as starter, main and side rather than previewing one dish', async () => {
+    const c = await chat({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 300 });
+    const r = await c.say('suggest for lunch');
+    expect(r.text).toMatch(/Starter:/);
+    expect(r.text).toMatch(/Main:/);
+    expect(r.text).toMatch(/Side:/);
+    expect(r.text).toMatch(/soft heads-up, not a limit/i);
+    expect(r.text).not.toMatch(/Order preview/);
+    expect(await c.cartItems()).toBe(0);
+    expect(await c.orders()).toBe(0);
+  });
+
   it('"add a milkshake tooo" never touches the existing item and explains it is not on the menu', async () => {
     const c = await chat({ diet: 'veg', allergens: [], city: 'Chennai', budget: 1000 });
     await c.say('masala dosa');

@@ -22,7 +22,7 @@ interface Cart { restaurant: { restaurant_id: string; name: string } | null; ite
 interface DishOut { dish_id: string; name: string; price: number; spice_level: number; veg_type: string; allergens: string[]; eta_minutes: number; rating: number; category: string; prep_minutes: number }
 interface SearchOut { city: string; results: { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean; eta_minutes: number; matching_dishes: DishOut[] }[]; total_matches: number }
 interface MenuOut { restaurant: { restaurant_id: string; name: string; is_open: boolean; cuisine: string }; dishes: DishOut[]; hidden_unsafe_count: number }
-interface Preview { confirmation_id: string; total: number; eta_minutes: number; items: CartItem[]; restaurant: { name: string }; requires_reconfirmation: boolean; reconfirmation_reasons: string[]; deliver_to: { address: string } }
+interface Preview { confirmation_id: string; total: number; eta_minutes: number; items: CartItem[]; restaurant: { name: string }; requires_reconfirmation: boolean; reconfirmation_reasons: string[]; budget_warning?: string; deliver_to: { address: string } }
 interface Order { order_id: string; status: string; total: number; eta_minutes: number; eta_remaining_minutes: number; restaurant: { name: string }; items: { name: string; qty: number }[]; cancellable: boolean }
 interface Profile { diet: Diet; allergens: string[]; city: string; address: string; default_budget: number }
 
@@ -367,7 +367,7 @@ class Genie {
         : 'empty';
       const lastGenie = [...this.s.history].reverse().find((h) => h.role === 'genie')?.text ?? '';
       const ctx: NluContext = {
-        city: p.city, diet: p.diet, allergens: [...new Set([...p.allergens, ...(this.s.prefs?.allergens ?? [])])], phase: this.s.phase, cart,
+        city: p.city, diet: p.diet, allergens: [...new Set([...p.allergens, ...(this.s.prefs?.allergens ?? [])])], budget: p.default_budget, phase: this.s.phase, cart,
         overrides: [this.s.prefs?.diet ? `diet ${this.s.prefs.diet}` : '', this.s.prefs?.budget ? `budget ₹${this.s.prefs.budget}` : ''].filter(Boolean).join(', '),
         options: this.s.phase === 'awaiting_choice' && this.s.options?.length ? this.s.options.map((o) => `${o.name} from ${o.restaurant_name} ₹${o.price}`) : this.s.last_chips ?? [],
         last_question: lastGenie.slice(-300),
@@ -732,6 +732,9 @@ class Genie {
     if (slots.intent === 'order' && slots.weather && !slots.query && !slots.cuisine && !slots.category && !slots.restaurant && !slots.items?.length) return this.weatherPick(slots);
     const ctx = this.mergeCtx(slots);
     this.s.ctx = ctx;
+    if (slots.pairing_for) return this.suggestPairing(ctx, slots.pairing_for);
+    if ((slots.meal === 'lunch' || slots.meal === 'dinner') && !ctx.query && !ctx.cuisine && !ctx.category && !ctx.restaurant && !slots.items?.length)
+      return this.suggestMealPlan(ctx, slots.meal);
     if (slots.items && slots.items.length >= 2 && !slots.restaurant) {
       this.s.clarifications = 0;
       return this.orderMany(ctx, slots.items);
@@ -762,6 +765,86 @@ class Genie {
   }
 
   /** Cities whose restaurants have a dish matching the request (null when the request is too vague to check). */
+  private async suggestMealPlan(ctx: Ctx, meal: 'lunch' | 'dinner') {
+    const p = await this.getProfile();
+    const roles = [
+      { category: 'starter', label: 'Starter' },
+      { category: 'main', label: 'Main' },
+      { category: 'side', label: 'Side' },
+    ] as const;
+    const picks: { label: string; dish: DishOut; restaurant: string }[] = [];
+    for (const role of roles) {
+      const r = await this.call<SearchOut>('search_restaurants', this.searchArgs(ctx, {
+        query: undefined, cuisine: undefined, category: role.category, sort: 'rating', limit: 12,
+      }));
+      if (!r.ok) continue;
+      const best = r.data.results.flatMap((x) => x.matching_dishes.map((d) => ({ dish: d, restaurant: x.name })))
+        .sort((a, b) => b.dish.rating - a.dish.rating || a.dish.price - b.dish.price)[0];
+      if (best) picks.push({ label: role.label, ...best });
+    }
+    this.s.phase = 'idle';
+    this.s.ctx = undefined;
+    if (!picks.length) return this.say(`I couldn't find open ${meal} options in ${p.city} that fit your diet and allergies.`);
+    const total = picks.reduce((sum, pick) => sum + pick.dish.price, 0);
+    const lines = picks.map((pick) => `${pick.label}: **${pick.dish.name}** from ${pick.restaurant} — ${rupees(pick.dish.price)}`);
+    const warning = total > p.default_budget
+      ? `\nYour usual budget is ${rupees(p.default_budget)}; these three ideas together are ${rupees(total)}. That's a soft heads-up, not a limit.`
+      : '';
+    return this.fixed(`Here are balanced ${meal} ideas in ${p.city}:\n${lines.join('\n')}${warning}\nThese are suggestions only; nothing has been added to your cart.`);
+  }
+
+  private async suggestPairing(ctx: Ctx, target: string) {
+    const p = await this.getProfile();
+    const words = phraseWords(target).filter((word) => FOOD_WORDS.has(word));
+    const searched = await this.call<SearchOut>('search_restaurants', this.searchArgs(ctx, {
+      query: target, cuisine: undefined, category: 'main', sort: 'rating', limit: 20,
+    }));
+    const main = searched.ok
+      ? searched.data.results.flatMap((restaurant) => restaurant.matching_dishes
+        .filter((dish) => this.matchDish(words, dish.name))
+        .map((dish) => ({ dish, restaurant })))
+        .sort((a, b) => b.dish.rating - a.dish.rating || a.dish.eta_minutes - b.dish.eta_minutes)[0]
+      : undefined;
+    if (!main) {
+      this.s.phase = 'idle';
+      this.s.ctx = undefined;
+      return this.say(`I couldn't find **${target}** as an available main dish in ${p.city}. Tell me the dish or cuisine you'd like and I'll suggest a meal.`);
+    }
+
+    const menu = await this.call<MenuOut>('get_menu', {
+      restaurant_id: main.restaurant.restaurant_id,
+      exclude_allergens: ctx.allergens.length ? ctx.allergens : undefined,
+    });
+    const sameRestaurant = menu.ok ? menu.data.dishes.filter((dish) => dish.category === 'starter' || dish.category === 'side') : [];
+    const recommendations: { label: string; dish: DishOut; restaurant: string }[] = [];
+    for (const role of ['side', 'starter'] as const) {
+      const local = sameRestaurant.filter((dish) => dish.category === role).sort((a, b) => b.rating - a.rating)[0];
+      if (local) {
+        recommendations.push({ label: role === 'side' ? 'Side' : 'Starter', dish: local, restaurant: main.restaurant.name });
+        continue;
+      }
+      const r = await this.call<SearchOut>('search_restaurants', this.searchArgs(ctx, {
+        query: undefined, cuisine: undefined, category: role, sort: 'rating', limit: 12,
+      }));
+      const elsewhere = r.ok ? r.data.results.flatMap((restaurant) => restaurant.matching_dishes.map((dish) => ({ dish, restaurant })))
+        .filter((pick) => pick.dish.dish_id !== main.dish.dish_id)
+        .sort((a, b) => b.dish.rating - a.dish.rating || a.dish.price - b.dish.price)[0] : undefined;
+      if (elsewhere) recommendations.push({ label: role === 'side' ? 'Side' : 'Starter', dish: elsewhere.dish, restaurant: elsewhere.restaurant.name });
+    }
+
+    this.s.phase = 'idle';
+    this.s.ctx = undefined;
+    if (!recommendations.length) return this.say(`**${main.dish.name}** is a main course from ${main.restaurant.name}. I couldn't find a listed starter or side to pair with it in ${p.city}. Nothing has been added to your cart.`);
+    const lines = recommendations.map((pick) => {
+      const separate = pick.restaurant !== main.restaurant.name ? ' (from another restaurant)' : '';
+      const over = main.dish.price + pick.dish.price > p.default_budget
+        ? `; together with the main, above your usual ${rupees(p.default_budget)} budget`
+        : '';
+      return `${pick.label}: **${pick.dish.name}** from ${pick.restaurant} — ${rupees(pick.dish.price)}${separate}${over}`;
+    });
+    return this.fixed(`**${main.dish.name}** is a main course from ${main.restaurant.name} (${rupees(main.dish.price)}). To go with it, consider:\n${lines.join('\n')}\nYour usual budget is a guide, not a cap. These are suggestions only; nothing has been added to your cart.`);
+  }
+
   private async citiesServing(ctx: Ctx): Promise<string[] | null> {
     const toks = ctx.query ? norm(ctx.query).split(' ').filter((t) => t.length > 2) : [];
     if (!toks.length && !ctx.cuisine) return null;
@@ -1124,7 +1207,10 @@ class Genie {
     this.s.preview = { confirmation_id: pv.confirmation_id, total: pv.total, requires_reconfirmation: pv.requires_reconfirmation, reasons: pv.reconfirmation_reasons };
     this.s.phase = 'awaiting_confirmation';
     const lines = pv.items.map((i) => `• ${i.qty} × ${i.name} — ${rupees(i.line_total)}`).join('\n');
-    const warn = pv.requires_reconfirmation ? `\n⚠️ ${pv.total > HIGH_VALUE_THRESHOLD ? `This is above ${rupees(HIGH_VALUE_THRESHOLD)}` : 'This is above your usual budget'}, so I'll ask you to confirm twice.` : '';
+    const warn = [
+      pv.budget_warning ? `\n💡 ${pv.budget_warning}` : '',
+      pv.requires_reconfirmation ? `\n⚠️ This is above ${rupees(HIGH_VALUE_THRESHOLD)}, so I'll ask you to confirm twice.` : '',
+    ].join('');
     await this.fixed(`**Order preview** from ${pv.restaurant.name}:\n${lines}\n**Total ${rupees(pv.total)}** · arrives in ~${pv.eta_minutes} min · to ${pv.deliver_to.address}${warn}`);
     if (question) return this.ask(question, chips ?? ['Yes, place it']);
     if (this.s.queue?.length) {
@@ -1142,7 +1228,7 @@ class Genie {
     const pv = this.s.preview!;
     if (pv.requires_reconfirmation && this.s.phase === 'awaiting_confirmation') {
       this.s.phase = 'awaiting_reconfirmation';
-      const why = pv.total > HIGH_VALUE_THRESHOLD ? `it's ${rupees(pv.total)}, above ${rupees(HIGH_VALUE_THRESHOLD)}` : `it's ${rupees(pv.total)}, above your default budget`;
+      const why = `it's ${rupees(pv.total)}, above ${rupees(HIGH_VALUE_THRESHOLD)}`;
       await this.fixed(`Just double-checking because ${why}.`);
       return this.ask('Are you sure you want to place this order? Reply **yes** or no.', ['Yes, I am sure', 'No, change it']);
     }

@@ -64,11 +64,8 @@ export function isSafe(d: DishFacts, rules: Rules) {
 export const HIGH_VALUE_THRESHOLD = 2000;
 export const MAX_QTY_PER_LINE = 20;
 
-export type ReconfirmReason = 'HIGH_VALUE' | 'OVER_DEFAULT_BUDGET';
+export type ReconfirmReason = 'HIGH_VALUE';
 
-export function spendChecks(total: number, defaultBudget: number): ReconfirmReason[] {
-  const r: ReconfirmReason[] = [];
-  if (total > HIGH_VALUE_THRESHOLD) r.push('HIGH_VALUE');
-  if (total > defaultBudget) r.push('OVER_DEFAULT_BUDGET');
-  return r;
+export function spendChecks(total: number): ReconfirmReason[] {
+  return total > HIGH_VALUE_THRESHOLD ? ['HIGH_VALUE'] : [];
 }

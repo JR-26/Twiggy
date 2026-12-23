@@ -4,7 +4,7 @@ import { TwiggyError } from './errors';
 import { etaMinutes, restaurantOpen } from './geo';
 import { checkDish, type Diet, type DishFacts, type Rules, type VegType } from './guardrails';
 import { rulesFor, type Profile } from './profile';
-import type { Category } from './taxonomy';
+import { categorize, type Category } from './taxonomy';
 
 export interface Restaurant {
   id: string; name: string; city: string; cuisine: string; description_safe: string; injection_flag: boolean;
@@ -31,7 +31,7 @@ export function getCatalog(q: Queryable): Promise<Catalog> {
       const rs = await q.query<Restaurant>('SELECT id,name,city,cuisine,description_safe,injection_flag,lat,lng,rating,open_hours,is_open,price_band FROM restaurants');
       const ds = await q.query<Dish>('SELECT * FROM dishes ORDER BY id');
       const restaurants = new Map(rs.map((r) => [r.id, { ...r, rating: Number(r.rating) }]));
-      const dishes = new Map(ds.map((d) => [d.id, { ...d, rating: Number(d.rating), price: Number(d.price) }]));
+      const dishes = new Map(ds.map((d) => [d.id, { ...d, category: categorize(d.name), rating: Number(d.rating), price: Number(d.price) }]));
       const byRestaurant = new Map<string, Dish[]>();
       for (const d of dishes.values()) byRestaurant.set(d.restaurant_id, [...(byRestaurant.get(d.restaurant_id) ?? []), d]);
       return { restaurants, dishes, byRestaurant };

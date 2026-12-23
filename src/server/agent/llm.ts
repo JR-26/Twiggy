@@ -21,6 +21,7 @@ export interface NluContext {
   city: string;
   diet: string;
   allergens: string[];
+  budget?: number;
   /** Chat-level overrides currently active, e.g. "diet nonveg, budget 800" (empty when none). */
   overrides?: string;
   phase: string;
@@ -34,8 +35,10 @@ const LlmSlots = z.object({
   intent: z.enum(['order', 'edit', 'track', 'cancel_order', 'usual', 'greeting', 'help', 'view_cart', 'checkout', 'profile', 'group', 'unknown']),
   reply_language: z.enum(['english', 'hinglish', 'hindi']),
   dish_query: z.string().nullable().describe('Dish words for ONE requested dish, e.g. "paneer biryani". Null if none or several.'),
+  pairing_for_dish: z.string().nullable().describe('When the user asks what to eat with/alongside a named main dish, return that dish name here. This requests suggestions only, not ordering.'),
   items: z.array(z.object({ dish: z.string(), quantity: z.number().int().min(1).max(20).nullable() })).max(4).nullable().describe('Fill ONLY when the user asks for two or more different dishes in one message; otherwise null.'),
   cuisine: z.enum(['South Indian', 'Chinese', 'Biryani', 'Street Food', 'Healthy', 'Desserts', 'North Indian', 'Seafood']).nullable(),
+  dish_category: z.enum(['starter', 'main', 'side', 'snack', 'breakfast', 'dessert']).nullable(),
   meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'dessert']).nullable(),
   quantity: z.number().int().min(1).max(20).nullable(),
   max_total_rupees: z.number().nullable(),
@@ -73,6 +76,8 @@ Rules
 
 Intents
 - order: wants food ("biryani for two", "something spicy under 300", "order from <restaurant>"). Several different dishes in one message → fill items (2–4), leave dish_query null.
+- Suggestions: "what should I eat with paneer butter masala?" is a pairing request, not an order; set pairing_for_dish to the named main. Distinguish starter, main and side when a role is requested. Lunch/dinner suggestions should consider all three roles.
+- The saved profile budget is a soft preference only. Do not set max_total_rupees from it; only extract max_total_rupees when the user explicitly states a hard cap such as "under ₹500".
 - edit: change the CURRENT cart.
     add_item  → add a NEW dish/drink: "add a milkshake too", "also raita", "ek lassi bhi", "and a coke". target_dish = the new item.
     set_qty   → "make it two", "actually 3" (quantity of an existing item).  increment → "one more", "add 2 more".
@@ -90,6 +95,7 @@ Examples
 "do plate veg biryani chahiye, kam teekha" → order, dish_query "veg biryani", quantity 2, spice mild, reply_language hinglish.
 "the cheaper one" (options listed) → choose_option = the number of the cheapest option.
 "I can't eat cashews, get me something sweet" → order, meal dessert, allergens_to_avoid ["cashew"].
+"what will I eat along with paneer butter?" → order, pairing_for_dish "paneer butter"; do not add anything to the cart.
 "make it two" (cart has a dosa) → edit/set_qty 2.
 "mutton biryani in bangalore" → order, dish_query "mutton biryani", delivery_city "Bengaluru" (the city is NOT part of dish_query).`;
 
@@ -111,7 +117,7 @@ export async function llmExtract(text: string, ctx: NluContext) {
   const r = await poolObject(LlmSlots, {
     system: SYSTEM,
     prompt:
-      `CONTEXT\n- User: ${ctx.diet}${ctx.allergens.length ? `, allergic to ${ctx.allergens.join('/')}` : ''}, delivery city ${ctx.city}${ctx.overrides ? ` (chat-level overrides: ${ctx.overrides})` : ''}\n- Cart: ${ctx.cart}\n- Genie state: ${ctx.phase}\n` +
+      `CONTEXT\n- User: ${ctx.diet}${ctx.allergens.length ? `, allergic to ${ctx.allergens.join('/')}` : ''}, delivery city ${ctx.city}${ctx.budget != null ? `, saved usual budget ₹${ctx.budget} (soft advisory)` : ''}${ctx.overrides ? ` (chat-level overrides: ${ctx.overrides})` : ''}\n- Cart: ${ctx.cart}\n- Genie state: ${ctx.phase}\n` +
       `- Genie's last message: ${ctx.last_question || '(none)'}\n- Numbered options on offer: ${ctx.options.length ? ctx.options.map((o, i) => `${i + 1}. ${o}`).join(' | ') : '(none)'}\n- Recent turns: ${ctx.history || '(none)'}\n\nUSER MESSAGE:\n${text.slice(0, 600)}`,
     timeoutMs: 9000,
   });
@@ -128,10 +134,11 @@ export async function llmExtract(text: string, ctx: NluContext) {
     weather: o.weather_based ?? undefined,
     delegate: undefined,
     query: foodQuery(o.dish_query),
+    pairing_for: foodQuery(o.pairing_for_dish) ?? undefined,
     items: items.length >= 2 ? items : undefined,
     cuisine: o.cuisine ?? undefined,
     meal: o.meal ?? undefined,
-    category: o.meal === 'dessert' ? 'dessert' : o.meal === 'snack' ? 'snack' : undefined,
+    category: o.dish_category ?? (o.meal === 'dessert' ? 'dessert' : o.meal === 'snack' ? 'snack' : undefined),
     quantity: o.quantity ?? undefined,
     max_total: o.max_total_rupees ?? undefined,
     max_eta: o.max_eta_minutes ?? undefined,
@@ -188,6 +195,7 @@ export function mergeSlots(rules: Slots, llm: Partial<Slots> | undefined, text =
 
   // Meaning: LLM first, rules fill gaps
   out.query = llm.query ?? rules.query;
+  out.pairing_for = rules.pairing_for ?? llm.pairing_for;
   out.cuisine = llm.cuisine ?? rules.cuisine;
   out.category = llm.category ?? rules.category;
   out.meal = llm.meal ?? rules.meal;

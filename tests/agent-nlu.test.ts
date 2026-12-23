@@ -28,6 +28,14 @@ describe('slot extraction', () => {
     expect(parseMessage('order from Spice House 7, whatever they recommend')).toMatchObject({ restaurant: 'spice house 7', recommend: true });
   });
 
+  it('recognizes dish-pairing questions as suggestions, not multi-item orders', () => {
+    expect(parseMessage('what will i eat along with paneer butter?')).toMatchObject({
+      intent: 'order', pairing_for: 'paneer butter',
+    });
+    expect(parseMessage('suggest a starter for lunch')).toMatchObject({ intent: 'order', category: 'starter', meal: 'lunch' });
+    expect(parseMessage('what side should I have?')).toMatchObject({ category: 'side' });
+  });
+
   it('parses allergen phrasings', () => {
     expect(parseMessage('chinese food, I am allergic to soy')).toMatchObject({ cuisine: 'Chinese', allergens: ['soy'] });
     expect(parseMessage('jain food, gluten free')).toMatchObject({ diet: 'jain', allergens: ['gluten'] });
