@@ -8,7 +8,7 @@ import { parseRetryAfter } from '../core/promptGuard';
  *
  * Every provider can hold several API keys. A call walks the pool (round-robin across keys so free-tier quotas are
  * spread evenly); a key that returns 429 / 5xx / times out is put on a cool-down and the next key or provider is
- * tried immediately. Only when every entry is cooling down does the caller fall back to the deterministic path.
+ * tried immediately. The caller falls back to deterministic understanding only when no provider call succeeds.
  */
 
 export interface PoolEntry {
@@ -57,7 +57,7 @@ export function buildPool(env: NodeJS.ProcessEnv = process.env): PoolEntry[] {
   return pool;
 }
 
-const g = globalThis as unknown as { __llmPool?: PoolEntry[]; __llmCool?: Map<string, number>; __llmRr?: number };
+const g = globalThis as unknown as { __llmPool?: PoolEntry[]; __llmCool?: Map<string, number>; __llmRr?: number; __llmLastFailure?: string };
 const cool = () => (g.__llmCool ??= new Map());
 export const getPool = () => {
   if (!g.__llmPool) {
@@ -67,7 +67,7 @@ export const getPool = () => {
   }
   return g.__llmPool;
 };
-export const resetPool = () => { g.__llmPool = undefined; g.__llmCool = undefined; };
+export const resetPool = () => { g.__llmPool = undefined; g.__llmCool = undefined; g.__llmLastFailure = undefined; };
 export const llmAvailable = () => !llmDisabled() && getPool().some((e) => (cool().get(e.id) ?? 0) <= Date.now());
 
 /** Why Genie is (or isn't) using the LLM right now. Shown in the UI footer and /api/health so a silent fallback is impossible. */
@@ -76,9 +76,10 @@ export function llmStatus(): { state: 'ready' | 'cooling_down' | 'no_keys' | 'di
   const pool = getPool();
   if (!pool.length) return { state: 'no_keys', keys: 0, ready: 0, note: 'no API key found: set GROQ_API_KEY (or GROQ_API_KEY1, GROQ_API_KEY2…) in .env.local and restart' };
   const ready = pool.filter((e) => (cool().get(e.id) ?? 0) <= Date.now()).length;
+  const failure = g.__llmLastFailure ? `; last model call failed: ${g.__llmLastFailure}` : '';
   return ready
-    ? { state: 'ready', keys: pool.length, ready, note: `${ready}/${pool.length} API keys ready` }
-    : { state: 'cooling_down', keys: pool.length, ready: 0, note: `all ${pool.length} API keys are rate-limited; using built-in rules until one recovers` };
+    ? { state: 'ready', keys: pool.length, ready, note: `${ready}/${pool.length} API keys ready${failure}` }
+    : { state: 'cooling_down', keys: pool.length, ready: 0, note: `all ${pool.length} API keys are cooling down; using built-in rules until one recovers${failure}` };
 }
 
 export function poolStatus() {
@@ -106,7 +107,7 @@ function coolDown(e: PoolEntry, ms: number, why: string) {
   console.warn(`[llm] ${e.id} ${why}; cooling down ${Math.round(ms / 1000)}s, trying next entry`);
 }
 
-/** Runs `fn` against the pool with failover. Returns null only if every entry failed or is cooling down. */
+/** Runs `fn` against the pool with failover. Returns null when no provider call succeeds. */
 export async function poolCall<T>(
   fn: (model: LanguageModel, entry: PoolEntry) => Promise<{ value: T; usage: { inputTokens?: number; outputTokens?: number } }>,
   opts: { maxAttempts?: number } = {},
@@ -134,10 +135,15 @@ export async function poolCall<T>(
     for (let tryNo = 0; tryNo < 2; tryNo++) {
       try {
         const { value, usage } = await fn(await modelFor(e), e);
+        g.__llmLastFailure = undefined;
         return { value, usage: { input: usage.inputTokens ?? 0, output: usage.outputTokens ?? 0, model: e.model, provider: e.provider, ms: Date.now() - t0, attempts } };
       } catch (err) {
         if (APICallError.isInstance(err)) {
           if (err.statusCode === 400 && tryNo === 0) continue;
+          g.__llmLastFailure = err.statusCode === 400 ? `${e.provider} rejected structured output (HTTP 400)`
+            : err.statusCode === 429 ? `${e.provider} rate-limited the request (HTTP 429)`
+              : err.statusCode === 401 || err.statusCode === 403 ? `${e.provider} rejected the API key (HTTP ${err.statusCode})`
+                : `${e.provider} request failed (HTTP ${err.statusCode ?? 'unknown'})`;
           if (err.statusCode === 400) {
             console.warn(`[llm] ${e.id} produced an invalid generation twice: ${String(err.responseBody ?? '').replace(/\s+/g, ' ').slice(0, 160)}`);
             break;
@@ -145,7 +151,10 @@ export async function poolCall<T>(
           if (err.statusCode === 429) coolDown(e, Math.min(Math.max((parseRetryAfter(err.responseHeaders?.['retry-after']) ?? 30) * 1000, 2_000), 6 * 3600_000), 'rate-limited');
           else if (err.statusCode === 401 || err.statusCode === 403) coolDown(e, 6 * 3600_000, 'rejected the key (check it)');
           else coolDown(e, 20_000, `error ${err.statusCode ?? ''} ${String(err.responseBody ?? err.message).replace(/\s+/g, ' ').slice(0, 200)}`);
-        } else coolDown(e, 20_000, err instanceof Error ? err.message.slice(0, 80) : 'failed');
+        } else {
+          g.__llmLastFailure = `${e.provider} request ${err instanceof Error && /timeout/i.test(err.name) ? 'timed out' : 'failed'}`;
+          coolDown(e, 20_000, err instanceof Error ? err.message.slice(0, 80) : 'failed');
+        }
         break;
       }
     }

@@ -51,10 +51,10 @@ Twiggy is a food-delivery app in 6 cities (Bengaluru, Mumbai, Delhi, Hyderabad, 
 | **G3** live order tracking pushed into chat | ✅ | SSE `/api/orders/:id/stream`, 3D map |
 | **Bonus**: voice, Hinglish, time-of-day and role-aware meal suggestions | ✅ | Web Speech API (`en-IN`) in/out; Hinglish parsing + replies; starter/main/side categories; pairing suggestions |
 | **Bonus**: group orders from a shared link, weather suggestions | ✅ | `core/group.ts`, `/api/group/*`, `core/weather.ts`, `/api/weather` and Genie |
-| **ARCHITECTURE.md / README / tests** | ✅ | this file, `README.md`, 112 unit tests |
+| **ARCHITECTURE.md / README / tests** | ✅ | this file, `README.md`, 114 unit tests |
 | **Public GitHub repo + live deployment** | ✅ | Public GitHub repository `JR-26/Twiggy`; Vercel production deployment linked to Neon |
 
-Last verified run: `pnpm lint` clean · 112/112 unit tests · **29/29 MCP traps, 0 violations reaching the DB** · **40/40 sample intents, 0 constraint violations** (deterministic mode).
+Last verified run: `pnpm lint` clean · 114/114 unit tests · **29/29 MCP traps, 0 violations reaching the DB** · **40/40 sample intents, 0 constraint violations** (deterministic mode).
 
 ## 2. Design principles
 
@@ -229,7 +229,7 @@ Dataset ids (`R001`, `D0001`) are kept as-is because graders' tests rely on them
 | `pnpm eval:rules` / `pnpm eval` | 40 sample intents end to end through Genie and MCP: task success, constraint violations, avg tool calls, latency, cost | 40/40, 0 violations, 6.75 tool calls, p50 85 ms (rules). The LLM run covered 8 distinct templates (87.5%, 1 failure fixed) |
 | `pnpm eval:traps` | 29 direct MCP traps: allergen, diet, budget, closed restaurant, other city, token/confirmation abuse, injections | 29/29, 0 violations reach the DB |
 | `pnpm eval:phrasings` | 23 messy human phrasings (typos, Hinglish, multi-dish, jailbreak, off-topic…) | 23/23 in LLM mode, 19/21 in rules mode (2 need the LLM) |
-| `pnpm test` | 112 unit/integration tests | all pass |
+| `pnpm test` | 114 unit/integration tests | all pass |
 
 **One eval failure and what changed:** LLM eval #4, "something nice", was *ordered* instead of getting a clarifying question. gpt-oss classified it as "the user delegates the choice" and the merge accepted that, so the LLM had moved the ask-vs-act boundary. Fix: delegation now comes only from the deterministic parser, the LLM can add search detail but never permission to act; regression test in `tests/llm-safety.test.ts`. The README lists a dozen more failures found by manual and automated runs and their fixes.
 

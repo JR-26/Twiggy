@@ -79,7 +79,7 @@ Intents
 - Suggestions: "what should I eat with paneer butter masala?" is a pairing request, not an order; set pairing_for_dish to the named main. Distinguish starter, main and side when a role is requested. Lunch/dinner suggestions should consider all three roles.
 - The saved profile budget is a soft preference only. Do not set max_total_rupees from it; only extract max_total_rupees when the user explicitly states a hard cap such as "under ₹500".
 - edit: change the CURRENT cart.
-    add_item  → add a NEW dish/drink: "add a milkshake too", "also raita", "ek lassi bhi", "and a coke". target_dish = the new item.
+    add_item  → add a NEW dish/drink: "add a milkshake too", "also raita", "ek lassi bhi", "and a coke", "biryani along with this" when a cart exists. target_dish contains only the new item name.
     set_qty   → "make it two", "actually 3" (quantity of an existing item).  increment → "one more", "add 2 more".
     remove, swap ("something less spicy/cheaper": a change to a PROPERTY of the current item), clear.
   If the user names a DIFFERENT cuisine or dish to replace what they have ("no wait, I want chinese instead", "no, biryani"), that is a NEW order: intent=order with the new cuisine/dish, NOT a swap.
@@ -103,14 +103,9 @@ export function llmEnabled() {
   return llmAvailable() && process.env.GENIE_LLM_NLU !== 'off';
 }
 
-/** LLM-first by default: every message goes to the LLM. GENIE_LLM_NLU=fallback restores "only when rules are unsure". */
-export function needsLlm(rules: Slots, text: string) {
-  if (!llmEnabled()) return false;
-  if (process.env.GENIE_LLM_NLU !== 'fallback') return true;
-  if (rules.intent === 'profile' || rules.intent === 'track' || rules.intent === 'cancel_order' || rules.intent === 'view_cart') return false;
-  if (rules.intent === 'unknown') return text.trim().split(/\s+/).length > 1;
-  if (rules.intent === 'order' && !isActionable(rules) && !rules.delegate) return true;
-  return Boolean(rules.hinglish);
+/** Every user message goes to the model when available; rules remain a failure fallback and enforce policy. */
+export function needsLlm(_rules: Slots, _text: string) {
+  return llmEnabled();
 }
 
 export async function llmExtract(text: string, ctx: NluContext) {

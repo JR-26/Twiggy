@@ -53,6 +53,8 @@ describe('slot extraction', () => {
     expect(parseMessage('add a milkshake tooo')).toMatchObject({ intent: 'edit', edit: { op: 'add_item', item: 'milkshake', quantity: 1 } });
     expect(parseMessage('also 2 gulab jamun')).toMatchObject({ edit: { op: 'add_item', item: 'gulab jamun', quantity: 2 } });
     expect(parseMessage('raita bhi')).toMatchObject({ edit: { op: 'add_item', item: 'raita' } });
+    expect(parseMessage('biryani along with this')).toMatchObject({ intent: 'edit', edit: { op: 'add_item', item: 'biryani' } });
+    expect(parseMessage('biriyani along wit this')).toMatchObject({ intent: 'edit', edit: { op: 'add_item', item: 'biryani' } });
     expect(parseMessage('add one more')).toMatchObject({ edit: { op: 'increment', quantity: 1 } });
     expect(parseMessage('add 2 more').edit?.op).toBe('increment');
   });

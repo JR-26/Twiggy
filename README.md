@@ -15,7 +15,7 @@ Twiggy is a food-delivery app for 6 Indian cities. This repo has three parts:
 ```bash
 pnpm install
 pnpm dev                 # http://localhost:3000. Uses embedded Postgres (PGlite) in ./.data and seeds the dataset
-pnpm test                # 112 unit, MCP contract/adversarial, LLM-safety/failover and Genie conversation tests
+pnpm test                # 114 unit, MCP contract/adversarial, LLM-safety/failover and Genie conversation tests
 pnpm eval                # M6 through Genie; uses .env.local (LLM mode if GROQ_API_KEY is set)
 pnpm eval:rules          # same, forced deterministic (no LLM): all 40 intents, ~2 s, $0
 pnpm eval:traps          # 29 hidden-test-style traps against the raw MCP server
@@ -36,7 +36,6 @@ There's no database to set up for local work. Set `DATABASE_URL` to use real Pos
 | `PROMPT_GUARD_MODEL`, `PROMPT_GUARD_THRESHOLD` | Default `meta-llama/llama-prompt-guard-2-86m`, threshold `0.5`. `PROMPT_GUARD=off` disables it |
 | `GENIE_NLU=rules` / `GENIE_COMPOSER=off` | Force deterministic understanding / template replies |
 | `GENIE_PROVIDERS` | Provider priority, default `groq,cerebras,openrouter,google,custom` |
-| `GENIE_LLM_NLU=fallback` | Old behaviour: consult the LLM for understanding only when the parser is unsure (default: every message) |
 | `TWIGGY_SIM_SPEEDUP` | Order simulator speed (default 20×: a 30-min delivery plays out in ~90 s) |
 | `TWIGGY_SPEED_KMPH`, `TWIGGY_PICKUP_BUFFER_MIN` | ETA model (default 30 km/h, +2 min) |
 | `TWIGGY_ENFORCE_OPEN_HOURS` | Also enforce `open_hours` in IST (the `is_open` flag is always enforced) |
@@ -45,7 +44,7 @@ There's no database to set up for local work. Set `DATABASE_URL` to use real Pos
 
 ## 🤖 LLM-first Genie: the model understands and writes, code decides and enforces
 
-With any API key configured, **the LLM reads every message first** (with the cart, delivery city, the question Genie just asked and its quick-reply buttons as context) and **writes the reply**. That includes answers to Genie's own questions: "just the dosa for now", "stay here", "the cheaper one", "bhej do bhai" are understood by the LLM, not matched by regex. The rule-based handlers run **only when no LLM call is possible** (no key, every key rate-limited, or Prompt Guard flagged the message). Code keeps the things that must never be wrong: safety, policy, money and the confirmation gate.
+With any API key configured, **the LLM reads every message first** (with the cart, delivery city, the question Genie just asked and its quick-reply buttons as context) and **writes the reply**. That includes answers to Genie's own questions: "just the dosa for now", "stay here", "the cheaper one", and "biryani along with this" are understood by the LLM, not matched by regex. Rule-based language handling is used only when no provider call succeeds or Prompt Guard flags the message; the footer reports provider failures. Code keeps the things that must never be wrong: safety, policy, money and the confirmation gate.
 
 ```
 user message ──► Llama Prompt Guard 2 (86M) ── flagged? ──► no LLM sees this turn; rules only + 🛡️ notice

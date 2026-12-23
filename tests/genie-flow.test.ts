@@ -140,6 +140,16 @@ describe('Genie: adding items, multiple restaurants, other cities (regression)',
     expect(after.find((x) => x.dish_id === first.dish_id)?.qty).toBe(first.qty);
   });
 
+  it('treats "biryani along with this" as biryani, not one long dish name', async () => {
+    const c = await chat({ diet: 'veg', allergens: [], city: 'Chennai', budget: 2000 });
+    await c.say('masala dosa');
+    const before = await cartRows(c.userId);
+    const r = await c.say('biryani along wit this');
+    expect(r.text).toMatch(/separate order/i);
+    expect(r.text).not.toMatch(/biryani along wit this.*isn't on any Twiggy menu/i);
+    expect(await cartRows(c.userId)).toEqual(before);
+  });
+
   it('two dishes no single restaurant has: Genie ASKS first, then runs separate orders each previewed and confirmed', async () => {
     const c = await chat({ diet: 'nonveg', allergens: [], city: 'Chennai', budget: 2000 });
     const r1 = await c.say('masala dosa and chicken biryani');

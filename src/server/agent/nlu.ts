@@ -296,7 +296,7 @@ export function isActionable(s: Slots) {
   return Boolean(s.max_total || s.max_eta || s.cheap || s.fast || s.items?.length || s.query || s.cuisine || s.category || s.meal || s.restaurant || s.spice_min != null || s.spice_max != null || s.light || s.diet || s.allergens.length);
 }
 
-const FILLER = new Set(['a', 'an', 'the', 'some', 'one', 'my', 'me', 'please', 'pls', 'also', 'too', 'extra', 'more', 'of', 'with', 'it', 'and', 'ek', 'aur', 'bhi', 'plate', 'plates', 'order', 'cart', 'to', 'in', 'for']);
+const FILLER = new Set(['a', 'an', 'the', 'some', 'one', 'my', 'me', 'please', 'pls', 'also', 'too', 'extra', 'more', 'of', 'with', 'wit', 'along', 'together', 'it', 'this', 'that', 'and', 'ek', 'aur', 'bhi', 'plate', 'plates', 'order', 'cart', 'to', 'in', 'for']);
 
 /** Food-ish words of a phrase, singularised ("2 masala dosas" → ["masala", "dosa"]). */
 export function phraseWords(phrase: string) {
@@ -308,14 +308,17 @@ export function phraseWords(phrase: string) {
  * Returns undefined for quantity edits on the existing item ("add one more", "add 2 more").
  */
 export function parseAddItem(raw: string): EditOp | undefined {
-  const t = ` ${raw.toLowerCase().replace(/[’']/g, "'").replace(/[!?.]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const t = ` ${raw.toLowerCase().replace(/[’']/g, "'").replace(/\bwit\b/g, 'with').replace(/[!?.]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
   const m =
     /^\s(?:(?:and|also|plus|aur)\s)?(?:(?:can you|could you|please|pls|just)\s)*(?:add|include|throw in|put in|chuck in)\s(.+?)\s$/.exec(t) ??
     /^\s(?:and\s|plus\s)?(?:also|aur|plus)\s(?:(?:get|order|want|need|add)\s)?(?:me\s)?(.+?)\s$/.exec(t) ??
+    /^\s(?:(?:i want|i'd like|i would like|get me|give me|and)\s)?(.+?)\s+(?:along\s+)?with\s+(?:this|that|it|the current order)\s$/.exec(t) ??
     /^\s(?:(?:i want|i'd like|i would like|get me|give me|and)\s)?(.+?)\s(?:too+|as well|bhi|also|on the side)\s$/.exec(t);
   if (!m) return undefined;
   let item = m[1]
     .replace(/\b(too+|as well|also|bhi|please|pls|on the side)\b/g, ' ')
+    .replace(/\b(?:along\s+)?with\s+(?:this|that|it|the current order)\b/g, ' ')
+    .replace(/\bbiriyani\b/gi, 'biryani')
     .replace(/\b(to|in|into)\s+(it|the order|my order|the cart|my cart|cart|this order)\b/g, ' ')
     .replace(/\b(with (it|that|this))\b/g, ' ')
     .replace(/\s+/g, ' ')

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { keysFor } from '../src/server/core/keys';
 import { buildPool, poolStatus, poolText, resetPool } from '../src/server/agent/llmPool';
 import { assemble, validateRewrite } from '../src/server/agent/compose';
-import { mergeSlots } from '../src/server/agent/llm';
+import { mergeSlots, needsLlm } from '../src/server/agent/llm';
 import { isActionable, parseMessage } from '../src/server/agent/nlu';
 
 const DRAFT = `I picked **Kadai Paneer (Combo)** from **Chaat House 49** — veg, spicy, rated 4.9★, ~45 min.
@@ -79,6 +79,19 @@ describe('LLM-first understanding: the LLM decides meaning, code verifies it', (
     const many = m('dosa and biryani please', { intent: 'order', items: [{ query: 'masala dosa', quantity: 1 }, { query: 'chicken biryani', quantity: 1 }], allergens: [] });
     expect(many.items).toHaveLength(2);
     expect(m('the cheaper one', { intent: 'order', choose_option: 2, allergens: [] }).choose_option).toBe(2);
+  });
+
+  it('does not skip the LLM for parseable requests in legacy fallback mode', () => {
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, { GENIE_NLU: '', GENIE_LLM_NLU: 'fallback', GENIE_PROVIDERS: 'groq', GROQ_API_KEY: 'test-groq-key-123456' });
+      resetPool();
+      const text = 'biryani along with this';
+      expect(needsLlm(parseMessage(text), text)).toBe(true);
+    } finally {
+      process.env = saved;
+      resetPool();
+    }
   });
 
   it('accepts LLM numbers only if they appear in the message (no hallucinated budgets/quantities)', () => {

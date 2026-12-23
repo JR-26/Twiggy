@@ -1390,7 +1390,7 @@ class Genie {
   /** "add a milkshake too": add to the CURRENT cart (same restaurant) instead of starting a new one. */
   private async addItem(rawOp: Extract<EditOp, { op: 'add_item' }>, slots: Slots, cart: Cart) {
     // Tidy hedges that leak into the item name ("juice if possible" → "juice") so replies read naturally.
-    const op = { ...rawOp, item: rawOp.item.replace(/\b(if (it'?s )?(possible|available|you can|you have)|please|pls|kindly|bhi|too+|as well)\b/gi, ' ').replace(/^(an?|the|some)\s+/i, '').replace(/\s+/g, ' ').trim() || rawOp.item };
+    const op = { ...rawOp, item: rawOp.item.replace(/\b(?:along\s+)?(?:with|wit)\s+(?:this|that|it|the current order)\b/gi, ' ').replace(/\b(if (it'?s )?(possible|available|you can|you have)|please|pls|kindly|bhi|too+|as well)\b/gi, ' ').replace(/^(an?|the|some)\s+/i, '').replace(/\s+/g, ' ').trim() || rawOp.item };
     const ctx: Ctx = { ...(this.s.ctx ?? { allergens: [] }) };
     ctx.allergens = [...new Set([...(ctx.allergens ?? []), ...slots.allergens])];
     this.s.ctx = ctx;
