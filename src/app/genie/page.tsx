@@ -18,7 +18,7 @@ interface CartItem { dish_id: string; name: string; qty: number; unit_price: num
 interface Cart { restaurant: { name: string } | null; items: CartItem[]; subtotal: number; total: number; eta_minutes: number | null; warnings: string[]; session_allergens?: string[] }
 interface Preview { confirmation_id: string; total: number; eta_minutes: number; requires_reconfirmation: boolean; reconfirmation_reasons: string[]; expires_at: string }
 interface Order { order_id: string; status: string; total: number; eta_minutes: number; eta_remaining_minutes: number; progress: number; restaurant: { name: string }; items: { name: string; qty: number }[]; cancellable?: boolean }
-interface Msg { id: string; role: 'user' | 'genie' | 'system'; text: string; tools: ToolCall[]; options?: { label: string; value: string }[]; preview?: Preview; metrics?: { ms: number; tool_calls: number; reply?: 'llm' | 'template'; model?: string | null; cost_usd?: number; prompt_guard?: { score: number; flagged: boolean }; llm_note?: string }; done?: boolean }
+interface Msg { id: string; role: 'user' | 'genie' | 'system'; text: string; tools: ToolCall[]; options?: { label: string; value: string }[]; preview?: Preview; metrics?: { ms: number; tool_calls: number; nlu?: 'rules' | 'rules+llm'; reply?: 'llm' | 'template'; model?: string | null; cost_usd?: number; prompt_guard?: { score: number; flagged: boolean }; llm_note?: string }; done?: boolean }
 
 const STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 const STEP_LABEL: Record<string, string> = { PLACED: 'Placed', ACCEPTED: 'Accepted', PREPARING: 'Preparing', OUT_FOR_DELIVERY: 'On the way', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' };
@@ -407,7 +407,7 @@ export default function GeniePage() {
                       )}
                       {m.metrics && (
                         <p className="px-1 text-[10px] text-white/30">
-                          {m.metrics.reply === 'llm' ? `✨ ${m.metrics.model?.split('/').pop()}` : `⚙️ built-in rules${m.metrics.llm_note ? ` (${m.metrics.llm_note})` : ''}`} · {(m.metrics.ms / 1000).toFixed(1)}s
+                          {m.metrics.nlu === 'rules+llm' ? `🧠 ${m.metrics.model?.split('/').pop() ?? 'LLM'} understanding` : `⚙️ built-in understanding${m.metrics.llm_note ? ` (${m.metrics.llm_note})` : ''}`} · {m.metrics.reply === 'llm' ? `✨ ${m.metrics.model?.split('/').pop() ?? 'LLM'} reply` : 'verified template reply'} · {(m.metrics.ms / 1000).toFixed(1)}s
                           {m.metrics.prompt_guard && m.metrics.prompt_guard.score >= 0 ? ` · 🛡️ Prompt Guard ${m.metrics.prompt_guard.score.toFixed(3)}` : ''}
                           {m.metrics.cost_usd ? ` · $${m.metrics.cost_usd.toFixed(5)}` : ''}
                         </p>
